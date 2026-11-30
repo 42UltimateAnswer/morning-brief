@@ -48,7 +48,7 @@
            border-radius: 8px; padding: 8px 12px; cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; min-width: 80px; }
   input[type=range] { flex: 1; accent-color: var(--accent); }
-  .time { font-size: .8rem; color: var(--muted); min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
+  .time { font-size: .8rem; color: var(--muted); align-self: center; font-variant-numeric: tabular-nums; }
   .row2 { display: flex; justify-content: space-between; margin-top: 6px; }
   .link { background: none; border: none; color: var(--accent); padding: 4px 0; font-size: .85rem; }
 </style>
@@ -67,11 +67,12 @@
     <button id="prev" aria-label="Previous">&#9198;</button>
     <button id="play" class="primary">Play</button>
     <button id="next" aria-label="Next">&#9197;</button>
+    <button id="fwd" aria-label="Skip ahead 15 seconds">+15</button>
     <input id="seek" type="range" min="0" max="0" step="1" value="0" aria-label="Seek">
-    <span class="time" id="time">0:00 / 0:00</span>
   </div>
   <div class="row2">
     <button class="link" id="speed">Speed 1x</button>
+    <span class="time" id="time">0:00 / 0:00</span>
     <button class="link" id="reset">Reset progress</button>
   </div>
 </div></div>
@@ -204,6 +205,7 @@ $("speed").onclick = () => {
   store.setSpeed(s); audio.playbackRate = s; $("speed").textContent = "Speed " + s + "x";
 };
 $("speed").textContent = "Speed " + store.speed() + "x";
+$("fwd").onclick = () => { if (audio.duration) audio.currentTime = Math.min(audio.duration - 0.5, audio.currentTime + 15); };
 $("reset").onclick = () => { progress = {}; store.set(progress); render(); };
 $("seek").oninput = (e) => { audio.currentTime = Number(e.target.value); };
 
@@ -236,6 +238,7 @@ if ("mediaSession" in navigator) {
   ms.setActionHandler("pause", () => audio.pause());
   ms.setActionHandler("nexttrack", () => $("next").onclick());
   ms.setActionHandler("previoustrack", () => $("prev").onclick());
+  try { ms.setActionHandler("seekforward", () => $("fwd").onclick()); } catch {}
   try { ms.setActionHandler("seekto", (d) => { audio.currentTime = d.seekTime; }); } catch {}
 }
 
