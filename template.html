@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{TITLE}}</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --card: #ffffff; --text: #1b1b1b; --muted: #6b6b6b;
+    --line: #e4e4e0; --accent: #1f6feb; --done: #9a9a9a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121212; --card: #1d1d1d; --text: #ececec; --muted: #9a9a9a;
+            --line: #2c2c2c; --accent: #5b9dff; --done: #6a6a6a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 20px 16px 140px; }
+  h1 { font-size: 1.5rem; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: .85rem; margin-bottom: 16px; }
+  .warn { color: #c0392b; font-size: .85rem; margin-bottom: 12px; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+       padding: 12px 14px; margin-bottom: 8px; cursor: pointer; display: flex; gap: 12px; align-items: center; }
+  li.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  li.done .show, li.done .title { color: var(--done); }
+  .num { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line);
+         display: grid; place-items: center; font-size: .8rem; flex: none; }
+  li.current .num { background: var(--accent); border-color: var(--accent); color: #fff; }
+  li.done .num::after { content: "\2713"; }
+  li.done .num span { display: none; }
+  .meta { min-width: 0; flex: 1; }
+  .show { font-weight: 600; }
+  .title { font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .info { color: var(--muted); font-size: .8rem; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card);
+         border-top: 1px solid var(--line); padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .bar-in { max-width: 640px; margin: 0 auto; }
+  .now { font-size: .85rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 6px; }
+  .controls { display: flex; gap: 8px; align-items: center; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--text);
+           border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; min-width: 80px; }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+  .time { font-size: .8rem; color: var(--muted); min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
+  .row2 { display: flex; justify-content: space-between; margin-top: 6px; }
+  .link { background: none; border: none; color: var(--accent); padding: 4px 0; font-size: .85rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>{{TITLE}}</h1>
+  <div class="sub" id="built"></div>
+  <div class="warn" id="failed"></div>
+  <ol id="list"></ol>
+</main>
+
+<div class="bar"><div class="bar-in">
+  <div class="now" id="now">Tap Play to start from the top.</div>
+  <div class="controls">
+    <button id="prev" aria-label="Previous">&#9198;</button>
+    <button id="play" class="primary">Play</button>
+    <button id="next" aria-label="Next">&#9197;</button>
+    <input id="seek" type="range" min="0" max="0" step="1" value="0" aria-label="Seek">
+    <span class="time" id="time">0:00 / 0:00</span>
+  </div>
+  <div class="row2">
+    <button class="link" id="speed">Speed 1x</button>
+    <button class="link" id="reset">Reset progress</button>
+  </div>
+</div></div>
+
+<audio id="audio" preload="none"></audio>
+
+<script>
+const EPISODES = {{EPISODES}};
+const BUILT = "{{BUILT}}";
+const FAILED = "{{FAILED}}";
+
+const audio = document.getElementById("audio");
+const $ = (id) => document.getElementById(id);
+const SPEEDS = [1, 1.25, 1.5, 1.75, 2];
+let current = -1;
+
+// Per-episode progress, kept in this browser only. Wrapped in try/catch
+// because some private-browsing modes throw on storage access.
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem("brief-progress") || "{}"); } catch { return {}; } },
+  set(v) { try { localStorage.setItem("brief-progress", JSON.stringify(v)); } catch {} },
+  speed() { try { return parseFloat(localStorage.getItem("brief-speed")) || 1; } catch { return 1; } },
+  setSpeed(s) { try { localStorage.setItem("brief-speed", String(s)); } catch {} },
+};
+let progress = store.get();
+// Drop progress for episodes no longer on the page so storage stays small.
+for (const id of Object.keys(progress)) if (!EPISODES.some(e => e.id === id)) delete progress[id];
+store.set(progress);
+
+const fmt = (s) => {
+  if (!isFinite(s) || s < 0) s = 0;
+  s = Math.floor(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sec).padStart(2, "0");
+};
+const ago = (iso) => {
+  if (!iso) return "";
+  const mins = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (mins < 60) return mins + " min ago";
+  const hrs = Math.round(mins / 60);
+  return hrs < 48 ? hrs + " hr ago" : Math.round(hrs / 24) + " days ago";
+};
+
+$("built").textContent = "Updated " + new Date(BUILT).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+if (FAILED) $("failed").textContent = "Couldn't load: " + FAILED;
+
+function render() {
+  const list = $("list");
+  list.innerHTML = "";
+  EPISODES.forEach((ep, i) => {
+    const li = document.createElement("li");
+    const p = progress[ep.id];
+    if (i === current) li.classList.add("current");
+    if (p && p.done) li.classList.add("done");
+    const bits = [ago(ep.published)];
+    if (ep.duration) bits.push(fmt(ep.duration));
+    if (p && !p.done && p.t > 5) bits.push("left off at " + fmt(p.t));
+    li.innerHTML = '<div class="num"><span>' + (i + 1) + '</span></div><div class="meta">' +
+      '<div class="show"></div><div class="title"></div><div class="info"></div></div>';
+    li.querySelector(".show").textContent = ep.show;
+    li.querySelector(".title").textContent = ep.title;
+    li.querySelector(".info").textContent = bits.filter(Boolean).join(" · ");
+    li.onclick = () => load(i, true);
+    list.appendChild(li);
+  });
+}
+
+function firstUnfinished() {
+  const i = EPISODES.findIndex(e => !(progress[e.id] && progress[e.id].done));
+  return i === -1 ? 0 : i;
+}
+
+function load(i, autoplay) {
+  if (i < 0 || i >= EPISODES.length) return;
+  current = i;
+  const ep = EPISODES[i];
+  audio.src = ep.audio;
+  audio.playbackRate = store.speed();
+  const p = progress[ep.id];
+  const resumeAt = p && !p.done ? p.t : 0;
+  audio.addEventListener("loadedmetadata", function once() {
+    audio.removeEventListener("loadedmetadata", once);
+    if (resumeAt > 5) audio.currentTime = resumeAt;
+    audio.playbackRate = store.speed();
+  });
+  $("now").textContent = (i + 1) + "/" + EPISODES.length + "  " + ep.show + ": " + ep.title;
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: ep.title, artist: ep.show, album: "{{TITLE}}" });
+  }
+  render();
+  if (autoplay) audio.play().catch(() => {});
+}
+
+function markDone(i) {
+  const ep = EPISODES[i];
+  if (ep) { progress[ep.id] = { t: 0, done: true }; store.set(progress); }
+}
+
+$("play").onclick = () => {
+  if (current === -1) return load(firstUnfinished(), true);
+  audio.paused ? audio.play().catch(() => {}) : audio.pause();
+};
+$("next").onclick = () => { if (current > -1) markDone(current); load(current + 1, true); };
+$("prev").onclick = () => {
+  if (audio.currentTime > 5) audio.currentTime = 0; else load(Math.max(0, current - 1), true);
+};
+$("speed").onclick = () => {
+  const s = SPEEDS[(SPEEDS.indexOf(store.speed()) + 1) % SPEEDS.length];
+  store.setSpeed(s); audio.playbackRate = s; $("speed").textContent = "Speed " + s + "x";
+};
+$("speed").textContent = "Speed " + store.speed() + "x";
+$("reset").onclick = () => { progress = {}; store.set(progress); render(); };
+$("seek").oninput = (e) => { audio.currentTime = Number(e.target.value); };
+
+audio.onplay = () => { $("play").textContent = "Pause"; };
+audio.onpause = () => { $("play").textContent = "Play"; };
+audio.ontimeupdate = () => {
+  $("seek").max = Math.floor(audio.duration || 0);
+  $("seek").value = Math.floor(audio.currentTime);
+  $("time").textContent = fmt(audio.currentTime) + " / " + fmt(audio.duration);
+  const ep = EPISODES[current];
+  if (ep && audio.currentTime > 5) {
+    progress[ep.id] = { t: Math.floor(audio.currentTime), done: false };
+    store.set(progress);
+  }
+};
+// The important part: when one ends, start the next one.
+audio.onended = () => {
+  markDone(current);
+  if (current + 1 < EPISODES.length) load(current + 1, true);
+  else { $("now").textContent = "All caught up."; render(); }
+};
+
+// Lock screen, Bluetooth speaker and headphone buttons.
+if ("mediaSession" in navigator) {
+  const ms = navigator.mediaSession;
+  ms.setActionHandler("play", () => audio.play());
+  ms.setActionHandler("pause", () => audio.pause());
+  ms.setActionHandler("nexttrack", () => $("next").onclick());
+  ms.setActionHandler("previoustrack", () => $("prev").onclick());
+  try { ms.setActionHandler("seekto", (d) => { audio.currentTime = d.seekTime; }); } catch {}
+}
+
+render();
+</script>
+</body>
+</html>
