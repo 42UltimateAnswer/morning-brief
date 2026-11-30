@@ -122,6 +122,11 @@ def build(config_path: Path, out_path: Path) -> int:
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(page, encoding="utf-8")
+    # Same data as a separate file, so an open page can check for newer episodes.
+    (out_path.parent / "episodes.json").write_text(
+        json.dumps({"built": built.isoformat(), "failed": failures, "episodes": payload}),
+        encoding="utf-8",
+    )
     print(f"Wrote {out_path} ({len(episodes)} episodes, {len(failures)} failed)")
     return 0 if episodes else 1
 
