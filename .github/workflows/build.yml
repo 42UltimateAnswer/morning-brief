@@ -2,12 +2,9 @@ name: Build Morning Brief
 
 on:
   schedule:
-    # Mon-Fri at 6:50, 7:20, 7:50, 8:20, 8:50, 9:20 AM Eastern, so it's ready by 7.
-    # The timezone line handles daylight saving time automatically.
-    - cron: "50 6-8 * * 1-5"
-      timezone: "America/New_York"
-    - cron: "20 7-9 * * 1-5"
-      timezone: "America/New_York"
+    # Every 10 minutes, Mon-Fri. Cron is UTC: 10:00-14:50 UTC is 5:00-9:50 AM
+    # Eastern in winter and 6:00-10:50 in summer, so 6-10 AM is always covered.
+    - cron: "*/10 10-14 * * 1-5"
   workflow_dispatch: {}   # "Run workflow" button for a manual refresh
 
 permissions:
