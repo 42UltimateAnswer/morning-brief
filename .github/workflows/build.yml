@@ -1,0 +1,37 @@
+name: Build Morning Brief
+
+on:
+  schedule:
+    # Every 30 min, 5:00 to 9:30 AM Eastern (standard time), Mon-Fri.
+    # Cron is UTC. During daylight time this shifts to 6:00 to 10:30 AM.
+    - cron: "*/30 10-14 * * 1-5"
+  workflow_dispatch: {}   # "Run workflow" button for a manual refresh
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build page
+        run: python build_brief.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
