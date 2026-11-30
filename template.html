@@ -79,8 +79,8 @@
 <audio id="audio" preload="none"></audio>
 
 <script>
-const EPISODES = {{EPISODES}};
-const BUILT = "{{BUILT}}";
+let EPISODES = {{EPISODES}};
+let BUILT = "{{BUILT}}";
 const FAILED = "{{FAILED}}";
 
 const audio = document.getElementById("audio");
@@ -115,7 +115,8 @@ const ago = (iso) => {
   return hrs < 48 ? hrs + " hr ago" : Math.round(hrs / 24) + " days ago";
 };
 
-$("built").textContent = "Updated " + new Date(BUILT).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+const showBuilt = () => { $("built").textContent = "Updated " + new Date(BUILT).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }); };
+showBuilt();
 if (FAILED) $("failed").textContent = "Couldn't load: " + FAILED;
 
 function render() {
@@ -162,7 +163,27 @@ function load(i, autoplay) {
     navigator.mediaSession.metadata = new MediaMetadata({ title: ep.title, artist: ep.show, album: "{{TITLE}}" });
   }
   render();
-  if (autoplay) audio.play().catch(() => {});
+  if (autoplay) tryPlay();
+}
+
+// Some phone browsers refuse to start the next file while the screen is locked.
+// A silent loop keeps the page "playing" between episodes, and if a start is still
+// refused, it is retried as soon as the page is visible again.
+const keepAlive = new Audio(silentWav());
+keepAlive.loop = true;
+let pendingPlay = false;
+function tryPlay() {
+  keepAlive.play().catch(() => {});
+  return audio.play().then(() => { pendingPlay = false; }).catch(() => { pendingPlay = true; });
+}
+function silentWav() {
+  const rate = 8000, n = rate, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, "RIFF"); v.setUint32(4, 36 + n, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate, true);
+  v.setUint16(32, 1, true); v.setUint16(34, 8, true); str(36, "data"); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
 }
 
 function markDone(i) {
@@ -172,7 +193,7 @@ function markDone(i) {
 
 $("play").onclick = () => {
   if (current === -1) return load(firstUnfinished(), true);
-  audio.paused ? audio.play().catch(() => {}) : audio.pause();
+  audio.paused ? tryPlay() : audio.pause();
 };
 $("next").onclick = () => { if (current > -1) markDone(current); load(current + 1, true); };
 $("prev").onclick = () => {
@@ -187,7 +208,10 @@ $("reset").onclick = () => { progress = {}; store.set(progress); render(); };
 $("seek").oninput = (e) => { audio.currentTime = Number(e.target.value); };
 
 audio.onplay = () => { $("play").textContent = "Pause"; };
-audio.onpause = () => { $("play").textContent = "Play"; };
+audio.onpause = () => {
+  $("play").textContent = "Play";
+  if (!audio.ended) keepAlive.pause(); // a real pause, not the gap between episodes
+};
 audio.ontimeupdate = () => {
   $("seek").max = Math.floor(audio.duration || 0);
   $("seek").value = Math.floor(audio.currentTime);
@@ -208,12 +232,38 @@ audio.onended = () => {
 // Lock screen, Bluetooth speaker and headphone buttons.
 if ("mediaSession" in navigator) {
   const ms = navigator.mediaSession;
-  ms.setActionHandler("play", () => audio.play());
+  ms.setActionHandler("play", () => tryPlay());
   ms.setActionHandler("pause", () => audio.pause());
   ms.setActionHandler("nexttrack", () => $("next").onclick());
   ms.setActionHandler("previoustrack", () => $("prev").onclick());
   try { ms.setActionHandler("seekto", (d) => { audio.currentTime = d.seekTime; }); } catch {}
 }
+
+// Check for a newer build every 10 minutes, and whenever the page comes back on screen.
+// Whatever is playing (and anything already played) stays put; only shows still
+// waiting in the list get swapped for their newest episode.
+let lastCheck = Date.now();
+async function checkForUpdate() {
+  lastCheck = Date.now();
+  try {
+    const data = await fetch("episodes.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json());
+    if (!data.built || data.built === BUILT) return;
+    const fresh = new Map(data.episodes.map(e => [e.show, e]));
+    const playing = EPISODES[current];
+    EPISODES = EPISODES.map((ep, i) => (i > current && fresh.has(ep.show)) ? fresh.get(ep.show) : ep);
+    for (const e of data.episodes) if (!EPISODES.some(x => x.show === e.show)) EPISODES.push(e);
+    if (playing) current = EPISODES.indexOf(playing);
+    BUILT = data.built;
+    showBuilt();
+    render();
+  } catch {}
+}
+setInterval(checkForUpdate, 10 * 60 * 1000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (pendingPlay) tryPlay();
+  if (Date.now() - lastCheck > 2 * 60 * 1000) checkForUpdate();
+});
 
 render();
 </script>
