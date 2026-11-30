@@ -2,9 +2,10 @@ name: Build Morning Brief
 
 on:
   schedule:
-    # Every 30 min, 5:00 to 9:30 AM Eastern (standard time), Mon-Fri.
-    # Cron is UTC. During daylight time this shifts to 6:00 to 10:30 AM.
-    - cron: "*/30 10-14 * * 1-5"
+    # Mon-Fri at 6:50, 7:20, 7:50, 8:20, 8:50, 9:20 AM Eastern (standard time),
+    # so it's ready by 7. Cron is UTC; during daylight time everything runs an hour later.
+    - cron: "50 11-13 * * 1-5"
+    - cron: "20 12-14 * * 1-5"
   workflow_dispatch: {}   # "Run workflow" button for a manual refresh
 
 permissions:
