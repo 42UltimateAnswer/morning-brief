@@ -1,0 +1,12 @@
+{
+  "title": "Morning Brief",
+  "timezone_label": "ET",
+  "shows": [
+    { "name": "Up First (NPR)",          "feed": "https://feeds.npr.org/510318/podcast.xml",      "apple_id": 1222114325 },
+    { "name": "NPR News Now",            "feed": "https://feeds.npr.org/500005/podcast.xml",      "apple_id": 121493675 },
+    { "name": "Reuters World News",      "feed": "https://feeds.megaphone.fm/reutersworldnews",   "apple_id": 1665219519 },
+    { "name": "SANS ISC StormCast",      "feed": "https://isc.sans.edu/dailypodcast.xml",         "apple_id": 304863991 },
+    { "name": "CyberWire Daily",                                                                  "apple_id": 1071831261 },
+    { "name": "Daily Tech Headlines",                                                             "apple_id": 1128428812 }
+  ]
+}
