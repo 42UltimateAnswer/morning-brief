@@ -28,7 +28,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build page
-        run: python build_brief.py
+        run: |
+          pip install pillow
+          python build_brief.py
+          python make_icons.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
