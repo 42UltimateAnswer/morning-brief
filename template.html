@@ -154,11 +154,11 @@ function load(i, autoplay) {
   audio.playbackRate = store.speed();
   const p = progress[ep.id];
   const resumeAt = p && !p.done ? p.t : 0;
-  audio.addEventListener("loadedmetadata", function once() {
-    audio.removeEventListener("loadedmetadata", once);
+  audio.addEventListener("loadedmetadata", () => {
+    if (current !== i) return; // skipped ahead before this one loaded
     if (resumeAt > 5) audio.currentTime = resumeAt;
     audio.playbackRate = store.speed();
-  });
+  }, { once: true });
   $("now").textContent = (i + 1) + "/" + EPISODES.length + "  " + ep.show + ": " + ep.title;
   if ("mediaSession" in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({ title: ep.title, artist: ep.show, album: "{{TITLE}}" });
@@ -228,7 +228,14 @@ audio.ontimeupdate = () => {
 audio.onended = () => {
   markDone(current);
   if (current + 1 < EPISODES.length) load(current + 1, true);
-  else { $("now").textContent = "All caught up."; render(); }
+  else { keepAlive.pause(); $("now").textContent = "All caught up."; render(); }
+};
+// If an episode's audio won't load, move on instead of stalling.
+audio.onerror = () => {
+  if (current < 0 || !audio.getAttribute("src")) return;
+  $("now").textContent = "Couldn't play " + EPISODES[current].show + ", skipping.";
+  if (current + 1 < EPISODES.length) setTimeout(() => load(current + 1, true), 1500);
+  else keepAlive.pause();
 };
 
 // Lock screen, Bluetooth speaker and headphone buttons.
@@ -251,13 +258,11 @@ async function checkForUpdate() {
   try {
     const data = await fetch("episodes.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json());
     if (!data.built || data.built === BUILT) return;
-    const fresh = new Map(data.episodes.map(e => [e.show, e]));
-    const playing = EPISODES[current];
-    EPISODES = EPISODES.map((ep, i) => (i > current && fresh.has(ep.show)) ? fresh.get(ep.show) : ep);
-    for (const e of data.episodes) if (!EPISODES.some(x => x.show === e.show)) EPISODES.push(e);
-    if (playing) current = EPISODES.indexOf(playing);
+    const kept = EPISODES.slice(0, current + 1); // already played or playing now
+    EPISODES = kept.concat(data.episodes.filter(e => !kept.some(k => k.show === e.show)));
     BUILT = data.built;
     showBuilt();
+    $("failed").textContent = data.failed && data.failed.length ? "Couldn't load: " + data.failed.join(", ") : "";
     render();
   } catch {}
 }
