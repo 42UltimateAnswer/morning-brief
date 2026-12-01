@@ -1,33 +1,35 @@
 # Morning Brief
 
 One web page that plays the newest episode of each show, in order, back to back.
-GitHub rebuilds it every 30 minutes on weekday mornings, so it's always current.
 
-## Setup (one time, about 5 minutes)
+Live page: https://42ultimateanswer.github.io/morning-brief/
 
-1. Create a new **public** GitHub repo (free GitHub Pages needs public). Name it something like `morning-brief`.
-2. Upload everything in this folder, including the hidden `.github` folder.
-3. Repo **Settings > Pages > Build and deployment > Source**: pick **GitHub Actions**.
-4. **Actions** tab > **Build Morning Brief** > **Run workflow**.
-5. When it goes green, your page is at `https://<your-username>.github.io/morning-brief/`.
-6. Open that on your phone and add it to your home screen.
+## How it works
+
+1. `build_brief.py` reads `feeds.json`, pulls each show's RSS feed, grabs the newest episode,
+   and writes `site/index.html` plus `site/episodes.json`.
+2. `make_icons.py` draws the app icons and writes the web manifest into `site/`.
+3. GitHub Actions (`.github/workflows/build.yml`) runs both and publishes `site/` to GitHub Pages.
 
 ## Daily use
 
 Tap **Play**. It plays top to bottom and moves to the next show on its own.
-Lock screen, Bluetooth speaker, and headphone next/previous buttons work.
-Progress is saved per device, so if you switch from phone to computer, the
-computer starts from the top (tap the show you want to pick up where you are).
+**+15** skips ahead 15 seconds (handy for ads). Lock screen and Bluetooth controls work.
+An open page checks for a newer build every 10 minutes and swaps in fresh episodes for
+anything you haven't played yet, without interrupting what's playing.
+Progress is saved per device.
 
 ## Changing the lineup
 
-Edit `feeds.json`. Order in the file is the play order. Each show needs a
-`name` and either a `feed` (RSS URL) or an `apple_id` (the number in the
-show's Apple Podcasts link, `.../id1071831261`). With only `apple_id`, the
-script looks up the feed URL itself.
+Edit `feeds.json`. Order in the file is the play order. Each show needs a `name` and either
+a `feed` (RSS URL) or an `apple_id` (the number in the show's Apple Podcasts link,
+`.../id1071831261`). With only `apple_id`, the script looks up the feed URL itself.
 
 ## Schedule
 
-`.github/workflows/build.yml` runs every 30 min from 5:00 to 9:30 AM Eastern
-(6:00 to 10:30 during daylight time), Monday to Friday. GitHub can run
-scheduled jobs a few minutes late. Use **Run workflow** to refresh any time.
+The workflow runs every 10 minutes, 10:00-14:50 UTC, Monday to Friday
+(5:00-9:50 AM Eastern in winter, 6:00-10:50 in summer). GitHub's scheduler can run late or
+skip runs. Use **Actions > Build Morning Brief > Run workflow** to refresh any time.
+
+GitHub turns off scheduled workflows after 60 days with no repo activity. If that happens,
+re-enable it from the Actions tab.
