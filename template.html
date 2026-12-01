@@ -206,6 +206,7 @@ function markDone(i) {
 
 $("play").onclick = () => {
   if (current === -1) return load(firstUnfinished(), true);
+  if (audio.error) { retries = 0; return recover("play tapped"); }
   audio.paused ? tryPlay() : audio.pause();
 };
 $("next").onclick = () => { if (current > -1) markDone(current); load(current + 1, true); };
@@ -225,7 +226,7 @@ audio.onplay = () => { $("play").textContent = "Pause"; setPlaybackState("playin
 audio.onpause = () => {
   $("play").textContent = "Play";
   if (!audio.ended) setPlaybackState("paused");
-  if (!audio.ended) keepAlive.pause(); // a real pause, not the gap between episodes
+  if (!audio.ended && !audio.error) keepAlive.pause(); // a real pause, not a gap or a dropped connection
 };
 audio.ontimeupdate = () => {
   $("seek").max = Math.floor(audio.duration || 0);
@@ -243,13 +244,42 @@ audio.onended = () => {
   if (current + 1 < EPISODES.length) load(current + 1, true);
   else { keepAlive.pause(); $("now").textContent = "All caught up."; render(); }
 };
-// If an episode's audio won't load, move on instead of stalling.
+// Lost connection or a stuck download: reload the same episode at the same spot.
+// With the screen off, Android can cut Chrome's network, so after a few tries it waits
+// and picks back up as soon as the page is on screen. Only a file that still fails
+// with the screen on gets skipped.
+let retries = 0;
+function recover(reason) {
+  if (current < 0) return;
+  const ep = EPISODES[current];
+  const p = progress[ep.id];
+  const at = Math.max(audio.currentTime || 0, p && !p.done ? p.t : 0);
+  retries++;
+  logEvent("reloading (" + reason + "), try " + retries);
+  audio.src = ep.audio;
+  audio.addEventListener("loadedmetadata", () => { if (at > 1) audio.currentTime = at; }, { once: true });
+  tryPlay();
+}
 audio.onerror = () => {
   if (current < 0 || !audio.getAttribute("src")) return;
-  $("now").textContent = "Couldn't play " + EPISODES[current].show + ", skipping.";
-  if (current + 1 < EPISODES.length) setTimeout(() => load(current + 1, true), 1500);
-  else keepAlive.pause();
+  if (retries < 3) { setTimeout(() => recover("error"), 3000 * (retries + 1)); return; }
+  if (document.visibilityState === "visible") {
+    $("now").textContent = "Couldn't play " + EPISODES[current].show + ", skipping.";
+    retries = 0;
+    if (current + 1 < EPISODES.length) setTimeout(() => load(current + 1, true), 1500);
+    else keepAlive.pause();
+  } else {
+    pendingPlay = true;
+    $("now").textContent = "Connection dropped. It will pick back up when you open the page.";
+    logEvent("waiting for screen on");
+  }
 };
+let stallTimer = 0;
+audio.addEventListener("waiting", () => {
+  clearTimeout(stallTimer);
+  stallTimer = setTimeout(() => { if (!audio.paused && audio.readyState < 3) recover("stuck 20s"); }, 20000);
+});
+audio.addEventListener("playing", () => { clearTimeout(stallTimer); retries = 0; });
 
 // Lock screen, Bluetooth speaker and headphone buttons.
 // The lock screen only shows a progress bar if the page reports position and duration.
@@ -303,7 +333,7 @@ async function checkForUpdate() {
 setInterval(checkForUpdate, 10 * 60 * 1000);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
-  if (pendingPlay) tryPlay();
+  if (pendingPlay) { if (audio.error) { retries = 0; recover("screen on"); } else tryPlay(); }
   if (Date.now() - lastCheck > 2 * 60 * 1000) checkForUpdate();
 });
 
