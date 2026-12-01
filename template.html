@@ -187,11 +187,10 @@ const keepAlive = new Audio(silentWav());
 keepAlive.loop = true;
 let pendingPlay = false;
 function tryPlay() {
-  keepAlive.play().catch(() => {});
-  return audio.play().then(() => { pendingPlay = false; }).catch((e) => { pendingPlay = true; logEvent("play blocked: " + (e && e.name)); });
+  return audio.play().then(() => { pendingPlay = false; keepAlive.play().catch(() => {}); }).catch((e) => { pendingPlay = true; logEvent("play blocked: " + (e && e.name)); });
 }
 function silentWav() {
-  const rate = 8000, n = rate, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const rate = 8000, n = rate * 30, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
   const str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
   str(0, "RIFF"); v.setUint32(4, 36 + n, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
   v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate, true);
@@ -222,9 +221,10 @@ $("fwd").onclick = () => { if (audio.duration) audio.currentTime = Math.min(audi
 $("reset").onclick = () => { progress = {}; store.set(progress); showsDone = {}; saveShowsDone(); render(); };
 $("seek").oninput = (e) => { audio.currentTime = Number(e.target.value); };
 
-audio.onplay = () => { $("play").textContent = "Pause"; };
+audio.onplay = () => { $("play").textContent = "Pause"; setPlaybackState("playing"); };
 audio.onpause = () => {
   $("play").textContent = "Play";
+  if (!audio.ended) setPlaybackState("paused");
   if (!audio.ended) keepAlive.pause(); // a real pause, not the gap between episodes
 };
 audio.ontimeupdate = () => {
@@ -252,14 +252,35 @@ audio.onerror = () => {
 };
 
 // Lock screen, Bluetooth speaker and headphone buttons.
+// The lock screen only shows a progress bar if the page reports position and duration.
+function setPlaybackState(state) {
+  if ("mediaSession" in navigator) navigator.mediaSession.playbackState = state;
+}
+function syncPosition() {
+  if (!("mediaSession" in navigator) || !navigator.mediaSession.setPositionState) return;
+  if (!isFinite(audio.duration) || audio.duration <= 0) return;
+  try {
+    navigator.mediaSession.setPositionState({
+      duration: audio.duration,
+      playbackRate: audio.playbackRate || 1,
+      position: Math.min(audio.currentTime, audio.duration),
+    });
+  } catch {}
+}
+["loadedmetadata", "play", "pause", "seeked", "ratechange"].forEach(t => audio.addEventListener(t, syncPosition));
+let lastSync = 0;
+audio.addEventListener("timeupdate", () => { if (Date.now() - lastSync > 5000) { lastSync = Date.now(); syncPosition(); } });
+
 if ("mediaSession" in navigator) {
   const ms = navigator.mediaSession;
-  ms.setActionHandler("play", () => tryPlay());
-  ms.setActionHandler("pause", () => audio.pause());
-  ms.setActionHandler("nexttrack", () => $("next").onclick());
-  ms.setActionHandler("previoustrack", () => $("prev").onclick());
-  try { ms.setActionHandler("seekforward", () => $("fwd").onclick()); } catch {}
-  try { ms.setActionHandler("seekto", (d) => { audio.currentTime = d.seekTime; }); } catch {}
+  const on = (action, fn) => { try { ms.setActionHandler(action, (d) => { logEvent("lock screen: " + action); fn(d); }); } catch {} };
+  on("play", () => tryPlay());
+  on("pause", () => audio.pause());
+  on("nexttrack", () => $("next").onclick());
+  on("previoustrack", () => $("prev").onclick());
+  on("seekforward", () => $("fwd").onclick());
+  on("seekbackward", () => { audio.currentTime = Math.max(0, audio.currentTime - 15); });
+  on("seekto", (d) => { audio.currentTime = d.seekTime; syncPosition(); });
 }
 
 // Check for a newer build every 10 minutes, and whenever the page comes back on screen.
