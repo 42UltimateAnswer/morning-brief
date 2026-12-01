@@ -98,6 +98,14 @@ const store = {
   setSpeed(s) { try { localStorage.setItem("brief-speed", String(s)); } catch {} },
 };
 let progress = store.get();
+// Shows finished recently, by name. NPR News Now gets a new episode every hour, so a
+// finished show stays checked for 12 hours even if a newer episode replaces it.
+const DONE_HOURS = 12;
+let showsDone = {};
+try { showsDone = JSON.parse(localStorage.getItem("brief-shows-done") || "{}"); } catch {}
+const saveShowsDone = () => { try { localStorage.setItem("brief-shows-done", JSON.stringify(showsDone)); } catch {} };
+const isDone = (ep) => (progress[ep.id] && progress[ep.id].done) ||
+  (showsDone[ep.show] && Date.now() - showsDone[ep.show] < DONE_HOURS * 3600 * 1000);
 // Drop progress for episodes no longer on the page so storage stays small.
 for (const id of Object.keys(progress)) if (!EPISODES.some(e => e.id === id)) delete progress[id];
 store.set(progress);
@@ -127,7 +135,7 @@ function render() {
     const li = document.createElement("li");
     const p = progress[ep.id];
     if (i === current) li.classList.add("current");
-    if (p && p.done) li.classList.add("done");
+    if (isDone(ep)) li.classList.add("done");
     const bits = [ago(ep.published)];
     if (ep.duration) bits.push(fmt(ep.duration));
     if (p && !p.done && p.t > 5) bits.push("left off at " + fmt(p.t));
@@ -142,7 +150,7 @@ function render() {
 }
 
 function firstUnfinished() {
-  const i = EPISODES.findIndex(e => !(progress[e.id] && progress[e.id].done));
+  const i = EPISODES.findIndex(e => !isDone(e));
   return i === -1 ? 0 : i;
 }
 
@@ -189,7 +197,7 @@ function silentWav() {
 
 function markDone(i) {
   const ep = EPISODES[i];
-  if (ep) { progress[ep.id] = { t: 0, done: true }; store.set(progress); }
+  if (ep) { progress[ep.id] = { t: 0, done: true }; store.set(progress); showsDone[ep.show] = Date.now(); saveShowsDone(); }
 }
 
 $("play").onclick = () => {
@@ -206,7 +214,7 @@ $("speed").onclick = () => {
 };
 $("speed").textContent = "Speed " + store.speed() + "x";
 $("fwd").onclick = () => { if (audio.duration) audio.currentTime = Math.min(audio.duration - 0.5, audio.currentTime + 15); };
-$("reset").onclick = () => { progress = {}; store.set(progress); render(); };
+$("reset").onclick = () => { progress = {}; store.set(progress); showsDone = {}; saveShowsDone(); render(); };
 $("seek").oninput = (e) => { audio.currentTime = Number(e.target.value); };
 
 audio.onplay = () => { $("play").textContent = "Pause"; };
