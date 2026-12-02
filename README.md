@@ -19,6 +19,24 @@ An open page checks for a newer build every 10 minutes and swaps in fresh episod
 anything you haven't played yet, without interrupting what's playing.
 Progress is saved per device.
 
+## Playback reliability
+
+- **Tracking redirects are stripped.** Many feeds route audio through tracking services
+  (Podtrac, Spotify's prefix, pdst.fm, pdrl.fm, etc.) before the real file. DNS filters
+  that block ad/tracking domains can make those episodes hang and skip. The build saves
+  the direct file as `audio` and the original link as `audio_orig`; the player uses the
+  direct file and falls back to the original if it fails. Ads are still inserted by the
+  audio host, and downloads still count for the show.
+- **Dropped connections resume.** If a download errors or sits stuck for 20 seconds, the
+  player reloads the same episode at the same spot (up to 3 tries). If the phone is offline
+  with the screen off, it waits and resumes when the page is opened again.
+- **Lock screen controls:** play/pause, previous/next show, skip 15 seconds where Android
+  shows them, and a progress bar.
+- **Finished shows** stay checked for 12 hours, so hourly shows like NPR News Now don't
+  reappear as unplayed after a refresh.
+- **Playback log** (bottom of the page) shows what the player did and when, including
+  screen on/off. Use it to tell a blocked start from a dropped connection.
+
 ## Changing the lineup
 
 Edit `feeds.json`. Order in the file is the play order. Each show needs a `name` and either
