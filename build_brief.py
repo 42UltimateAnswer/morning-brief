@@ -37,6 +37,31 @@ def lookup_feed(apple_id: int) -> str:
     raise RuntimeError(f"Apple lookup returned no feed URL for id {apple_id}")
 
 
+# Tracking redirect services that some feeds put in front of the real audio URL,
+# e.g. https://pdst.fm/e/pdrl.fm/85df76/traffic.megaphone.fm/X.mp3. Each hop is one
+# more server that can be slow or blocked (ad-blocking DNS often blocks them), so the
+# page plays the real file directly and keeps the original as a fallback.
+TRACKING_HOSTS = {
+    "pdst.fm", "pdrl.fm", "prfx.byspotify.com", "play.podtrac.com", "dts.podtrac.com",
+    "chrt.fm", "chtbl.com", "op3.dev", "pfx.vpixl.com", "verifi.podscribe.com",
+    "mgln.ai", "arttrk.com", "claritaspod.com", "pscrb.fm",
+}
+
+
+def strip_tracking(url: str) -> str:
+    from urllib.parse import urlsplit
+    for _ in range(6):  # prefixes can be chained
+        parts = urlsplit(url)
+        if parts.hostname not in TRACKING_HOSTS:
+            return url
+        segs = parts.path.lstrip("/").split("/")
+        nxt = next((i for i, seg in enumerate(segs) if "." in seg and not seg.lower().endswith((".mp3", ".m4a", ".aac"))), None)
+        if nxt is None:
+            return url
+        url = "https://" + "/".join(segs[nxt:]) + (("?" + parts.query) if parts.query else "")
+    return url
+
+
 def parse_date(text):
     if not text:
         return None
@@ -104,7 +129,8 @@ def build(config_path: Path, out_path: Path) -> int:
         {
             "show": e["show"],
             "title": e["title"],
-            "audio": e["audio"],
+            "audio": strip_tracking(e["audio"]),
+            "audio_orig": e["audio"],
             "id": e["guid"],
             "published": e["published"].isoformat() if e["published"] else None,
             "duration": e["duration"],
