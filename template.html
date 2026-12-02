@@ -256,7 +256,8 @@ function recover(reason) {
   const at = Math.max(audio.currentTime || 0, p && !p.done ? p.t : 0);
   retries++;
   logEvent("reloading (" + reason + "), try " + retries);
-  audio.src = ep.audio;
+  // Alternate between the direct file and the original (tracking) link in case one is blocked.
+  audio.src = (retries % 2 === 1 && ep.audio_orig) ? ep.audio_orig : ep.audio;
   audio.addEventListener("loadedmetadata", () => { if (at > 1) audio.currentTime = at; }, { once: true });
   tryPlay();
 }
