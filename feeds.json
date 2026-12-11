@@ -8,6 +8,6 @@
     { "name": "Reuters World News",      "feed": "https://feeds.megaphone.fm/reutersworldnews",   "apple_id": 1665219519 },
     { "name": "SANS ISC StormCast",      "feed": "https://isc.sans.edu/dailypodcast.xml",         "apple_id": 304863991 },
     { "name": "CyberWire Daily",                                                                  "apple_id": 1071831261 },
-    { "name": "Daily Tech Headlines",                                                             "apple_id": 1128428812 }
+    { "name": "Marketplace Tech",        "feed": "https://feeds.publicradio.org/public_feeds/marketplace-tech", "apple_id": 73330855 }
   ]
 }
